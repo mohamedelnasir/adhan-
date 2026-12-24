@@ -20,16 +20,13 @@ class AlarmService {
     await android?.requestFullScreenIntentPermission();
   }
 
-  /// Replaces all alarms with those for the next 7 days.
-  Future<void> scheduleWeek(PrayerService service, dynamic coords) async {
+  /// Replaces all alarms with the upcoming downloaded prayers.
+  Future<void> scheduleAll(List<Prayer> prayers) async {
     await _plugin.cancelAll();
     final now = DateTime.now();
     var id = 0;
-    for (var d = 0; d < 7; d++) {
-      final day = DateTime(now.year, now.month, now.day + d);
-      for (final p in service.forDay(coords, day)) {
-        if (p.time.isAfter(now)) await _schedule(id++, p);
-      }
+    for (final p in prayers) {
+      if (p.time.isAfter(now)) await _schedule(id++, p);
     }
   }
 
