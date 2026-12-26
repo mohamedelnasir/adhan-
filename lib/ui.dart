@@ -67,24 +67,44 @@ class NextCard extends StatelessWidget {
 
 class AdhanScreen extends StatelessWidget {
   final String name;
-  final Future<void> Function() onStop;
-  const AdhanScreen({super.key, required this.name, required this.onStop});
+  final Future<void> Function() onStop, onSnooze;
+  const AdhanScreen({super.key, required this.name, required this.onStop, required this.onSnooze});
+
+  Widget _button(BuildContext context, String label, Color bg, Color fg,
+          Future<void> Function() action) =>
+      Expanded(
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+              backgroundColor: bg, foregroundColor: fg,
+              minimumSize: const Size.fromHeight(96)),
+          onPressed: () async {
+            await action();
+            if (context.mounted) Navigator.pop(context);
+          },
+          child: Text(label, style: const TextStyle(fontSize: 22)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: PatternBackground(
-          child: Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.mosque, size: 96, color: blue),
-              Text(name, style: const TextStyle(fontSize: 48, color: blue)),
-              const Text('It is time for prayer'),
-              const SizedBox(height: 32),
-              FilledButton(
-                onPressed: () async {
-                  await onStop();
-                  if (context.mounted) Navigator.pop(context);
-                },
-                child: const Text('Stop'),
-              ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(children: [
+              const Spacer(flex: 3),
+              Text(
+                  MaterialLocalizations.of(context)
+                      .formatTimeOfDay(TimeOfDay.now()),
+                  style: const TextStyle(fontSize: 72, color: blue)),
+              const SizedBox(height: 24),
+              Text('$name adhan', style: const TextStyle(fontSize: 28)),
+              const Spacer(flex: 2),
+              Row(children: [
+                _button(context, 'Snooze', const Color(0xFFD6E6F8), blue, onSnooze),
+                const SizedBox(width: 8),
+                _button(context, 'Stop', blue, Colors.white, onStop),
+              ]),
+              const SizedBox(height: 48),
             ]),
           ),
         ),
