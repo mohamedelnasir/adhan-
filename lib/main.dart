@@ -1,17 +1,26 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
+import 'ui.dart';
 import 'services/prayer_service.dart';
 import 'services/alarm_service.dart';
 
-void main() => runApp(const MaterialApp(home: TestScreen()));
+final navKey = GlobalKey<NavigatorState>();
 
-/// Temporary screen for testing; the real design comes later.
-class TestScreen extends StatefulWidget {
-  const TestScreen({super.key});
+void main() => runApp(MaterialApp(
+      navigatorKey: navKey,
+      theme: appTheme,
+      debugShowCheckedModeBanner: false,
+      home: const HomeScreen(),
+    ));
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
   @override
-  State<TestScreen> createState() => _TestScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _TestScreenState extends State<TestScreen> {
+class _HomeScreenState extends State<HomeScreen> {
   final service = PrayerService();
   final alarms = AlarmService();
   final city = TextEditingController();
@@ -20,9 +29,31 @@ class _TestScreenState extends State<TestScreen> {
   String status = 'Loading...';
   bool busy = true;
 
+  Timer? ticker;
+
+  @override
+  void dispose() {
+    ticker?.cancel();
+    super.dispose();
+  }
+
+  void _openAdhan(String? payload) {
+    if (payload == null) return;
+    final parts = payload.split('|');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      navKey.currentState?.push(MaterialPageRoute(
+        builder: (_) => AdhanScreen(
+          name: parts[1],
+          onStop: () => alarms.stop(int.parse(parts[0])),
+        ),
+      ));
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    ticker = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
     _start();
   }
 
@@ -31,7 +62,7 @@ class _TestScreenState extends State<TestScreen> {
       final (c, k) = await service.savedCity();
       city.text = c;
       country.text = k;
-      await alarms.init();
+      await alarms.init(_openAdhan);
     } catch (e) {
       status = '$e';
     }
@@ -52,7 +83,12 @@ class _TestScreenState extends State<TestScreen> {
       message = '$e. Showing saved times for ${c.isEmpty ? 'your last location' : '$c, $k'}.';
     }
     try {
-      if (list.isNotEmpty) await alarms.scheduleAll(list);
+      if (list.isNotEmpty) {
+        await alarms.scheduleAll(list);
+        await HomeWidget.saveWidgetData<String>('schedule',
+            list.map((p) => '${p.name}|${p.time.millisecondsSinceEpoch}').join(';'));
+        await HomeWidget.updateWidget(androidName: 'PrayerWidget');
+      }
     } catch (e) {
       message = 'Alarms failed: $e';
     }
@@ -67,21 +103,44 @@ class _TestScreenState extends State<TestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final today = prayers.where((p) => DateUtils.isSameDay(p.time, DateTime.now()));
+    final now = DateTime.now();
+    final today = prayers.where((p) => DateUtils.isSameDay(p.time, now));
+    final next = prayers.where((p) => p.time.isAfter(now)).firstOrNull;
+    String at(DateTime t) => TimeOfDay.fromDateTime(t).format(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Prayer times')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: city, decoration: const InputDecoration(labelText: 'City (optional)', helperText: 'Leave empty to use your location')),
-        TextField(controller: country, decoration: const InputDecoration(labelText: 'Country (only with a city)')),
-        const SizedBox(height: 8),
-        ElevatedButton(onPressed: busy ? null : _refresh, child: const Text('Save and update')),
-        for (final p in today)
-          ListTile(
-            title: Text(p.name),
-            trailing: Text(TimeOfDay.fromDateTime(p.time).format(context)),
+      body: PatternBackground(
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (next != null)
+            NextCard(
+              name: next.name,
+              time: at(next.time),
+              left: next.time.difference(now).toString().split('.').first,
+            ),
+          for (final p in today)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.mosque_outlined, color: blue),
+                title: Text(p.name),
+                trailing: Text(at(p.time), style: const TextStyle(fontSize: 18)),
+              ),
+            ),
+          Card(
+            child: ExpansionTile(
+              title: const Text('Location'),
+              childrenPadding: const EdgeInsets.all(12),
+              children: [
+                TextField(controller: city, decoration: const InputDecoration(
+                    labelText: 'City (optional)', helperText: 'Leave empty to use your location')),
+                TextField(controller: country, decoration: const InputDecoration(
+                    labelText: 'Country (only with a city)')),
+                const SizedBox(height: 8),
+                FilledButton(onPressed: busy ? null : _refresh, child: const Text('Save and update')),
+              ],
+            ),
           ),
-        Text(busy ? 'Loading...' : status),
-      ]),
+          Text(busy ? 'Loading...' : status, textAlign: TextAlign.center),
+        ]),
+      ),
     );
   }
 }

@@ -38,3 +38,23 @@ dependencies {
 ```
 
 6. Run on a real phone: `flutter run`
+
+## Adhan sound (required, or alarms will fail)
+
+1. Put your audio file at `android/app/src/main/res/raw/adhan.mp3` (create the `raw` folder).
+2. So release builds keep it, create `android/app/src/main/res/raw/keep.xml`:
+
+```xml
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/adhan"/>
+```
+
+## Widget (add inside `<application>`)
+
+```xml
+<receiver android:name=".PrayerWidget" android:exported="true">
+  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+  <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_widget_info"/>
+</receiver>
+```
+
+The Kotlin file assumes the package `com.example.azan_app`. Needs Android 7 or later.
